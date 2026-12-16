@@ -12,10 +12,19 @@ Chrome Extension (Manifest V3) for downloading YouTube Shorts as Discord-ready H
 - **Clean Filenames**: Saves directly to your Downloads folder as `<sanitized_title>.mp4`.
 
 ## Installation
+
+### Option 1: Download Release (Recommended)
+1. Go to the [Releases](../../releases) page and download the latest `yt-shorts-downloader-v*.zip`.
+2. Extract the `.zip` file to a folder on your computer.
+3. Open `chrome://extensions/` in Chrome.
+4. Enable **Developer mode** (top-right).
+5. Click **Load unpacked** and select the extracted folder.
+
+### Option 2: From Source
 1. Clone or download this repository.
 2. Open `chrome://extensions/` in Chrome.
 3. Enable **Developer mode** (top-right).
-4. Click **Load unpacked** and select the `extension/` folder.
+4. Click **Load unpacked** and select `yt-shorts-downloader/extension/`.
 
 ## Usage
 1. Open any YouTube Short (`https://www.youtube.com/shorts/<id>`).
@@ -50,7 +59,7 @@ yt-shorts-downloader/
 Requires Node.js 18+ (no dependencies to install):
 
 ```bash
-node --test tests/extractor.test.js
+node --test yt-shorts-downloader/tests/extractor.test.js
 ```
 
-See [TEST_CASES.md](./TEST_CASES.md) for the full test matrix and manual verification steps.
+See [TEST_CASES.md](./yt-shorts-downloader/TEST_CASES.md) for the full test matrix and manual verification steps.

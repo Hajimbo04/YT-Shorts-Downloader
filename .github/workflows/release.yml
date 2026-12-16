@@ -1,0 +1,35 @@
+name: Release Extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run unit & WASM smoke tests
+        run: node --test yt-shorts-downloader/tests/extractor.test.js
+
+      - name: Package extension zip
+        run: |
+          cd yt-shorts-downloader/extension
+          zip -r "../../yt-shorts-downloader-${{ github.ref_name }}.zip" . -x "_metadata/*"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: yt-shorts-downloader-${{ github.ref_name }}.zip
+          generate_release_notes: true
