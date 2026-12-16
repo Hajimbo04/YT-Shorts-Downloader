@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT Shorts Downloader for Discord</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="Extension icon" class="brand-icon" />
+        <h1 class="title">YT Shorts Downloader</h1>
+      </div>
+    </header>
+    <section id="view-not-short" class="card state-card hidden" aria-live="polite">
+      <div class="state-icon warn-icon">!</div>
+      <p id="not-short-message" class="state-title">Open a YouTube Short to download</p>
+      <p class="state-desc">
+        Navigate to any <code>youtube.com/shorts/...</code> video and click this extension again.
+      </p>
+    </section>
+    <section id="view-short" class="card hidden">
+      <div class="meta">
+        <p id="video-title" class="video-title">Detecting Short...</p>
+        <div class="meta-pills">
+          <span id="pill-quality" class="pill hidden"></span>
+          <span id="pill-size" class="pill hidden"></span>
+          <span id="pill-mode" class="pill pill-accent hidden"></span>
+        </div>
+      </div>
+      <div id="discord-warning" class="notice notice-warn hidden" role="alert">
+        Estimated size exceeds Discord's 10 MB standard limit. It may require Nitro to upload.
+      </div>
+      <div class="control-row">
+        <label class="control-label" for="resolution-select">Resolution</label>
+        <select id="resolution-select" class="select-input">
+          <option value="auto" selected>Auto (Discord ≤ 10 MB)</option>
+          <option value="720">720p (HD · ffmpeg.wasm)</option>
+          <option value="480">480p (Balanced · ffmpeg.wasm)</option>
+          <option value="360">360p (Fast · Direct MP4)</option>
+        </select>
+      </div>
+      <div id="progress-wrap" class="progress-wrap hidden" aria-live="polite">
+        <div class="progress-bar">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="status-text" class="status-text">Extracting...</span>
+          <span id="progress-pct" class="progress-pct"></span>
+        </div>
+      </div>
+      <div id="error-box" class="notice notice-error hidden" role="alert"></div>
+      <div id="success-box" class="notice notice-success hidden" role="status"></div>
+      <div class="actions">
+        <button id="btn-download" class="btn btn-primary" type="button" disabled>
+          Download MP4
+        </button>
+        <button id="btn-retry" class="btn btn-secondary hidden" type="button">
+          Retry
+        </button>
+      </div>
+    </section>
+    <footer class="footer">
+      <span>100% in-browser · No external APIs</span>
+    </footer>
+  </main>
+  <script src="extractor.js"></script>
+  <script src="player-client.js"></script>
+  <script src="downloader.js"></script>
+  <script src="muxer.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
