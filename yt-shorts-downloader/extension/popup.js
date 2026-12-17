@@ -2,15 +2,14 @@
  * popup.js
  * Slim UI controller for the extension popup.
  * Delegates player fetching to `player-client.js`, stream selection to
- * `extractor.js`, downloading/saving to `downloader.js`, and muxing to `muxer.js`.
+ * `extractor.js`, and background download/muxing to `background.js` + `offscreen.js`
+ * so closing the popup or switching tabs never aborts an active download.
  */
 (function () {
   'use strict';
 
   const Extractor = window.YTShortsExtractor;
   const PlayerClient = window.YTShortsPlayerClient;
-  const Downloader = window.YTShortsDownloader;
-  const Muxer = window.YTShortsMuxer;
   const viewNotShort = document.getElementById('view-not-short');
   const notShortMessage = document.getElementById('not-short-message');
   const viewShort = document.getElementById('view-short');
@@ -28,6 +27,7 @@
   const successBox = document.getElementById('success-box');
   const btnDownload = document.getElementById('btn-download');
   const btnRetry = document.getElementById('btn-retry');
+
   let activeTabId = null;
   let activeVideoId = null;
   let cachedPlayerResponse = null;
@@ -74,6 +74,35 @@
     show(successBox);
   }
 
+  function renderJobState(job) {
+    if (!job) return;
+
+    if (job.status === 'running') {
+      isBusy = true;
+      btnDownload.disabled = true;
+      resolutionSelect.disabled = true;
+      hide(btnRetry);
+      clearFeedback();
+      const label =
+        activeVideoId && job.videoId !== activeVideoId
+          ? `${job.stage} (${job.title})`
+          : job.stage;
+      setProgress(label, job.progress);
+      return;
+    }
+
+    isBusy = false;
+    resolutionSelect.disabled = false;
+    btnDownload.disabled = !currentSelection || !currentSelection.ok;
+
+    if (job.status === 'done') {
+      setProgress('Saved!', 1);
+      showSuccess(`Saved! ${job.filename}`);
+    } else if (job.status === 'error') {
+      showError(job.error || 'Download failed. Please try again.');
+    }
+  }
+
   function applySelection() {
     clearFeedback();
     hide(discordWarning);
@@ -111,9 +140,11 @@
       show(discordWarning);
     }
 
-    hide(progressWrap);
-    hide(btnRetry);
-    btnDownload.disabled = false;
+    if (!isBusy) {
+      hide(progressWrap);
+      hide(btnRetry);
+      btnDownload.disabled = false;
+    }
   }
 
   async function handleDownload() {
@@ -124,72 +155,26 @@
     resolutionSelect.disabled = true;
     hide(btnRetry);
     clearFeedback();
+    setProgress('Starting...', 0.02);
 
     try {
-      const { mode, videoStream, audioStream, filename, needsAudioTranscode } = currentSelection;
-
-      if (mode === 'direct') {
-        setProgress('Processing... (downloading MP4)', 0.05);
-        const buffer = await Downloader.fetchBufferWithProgress(videoStream.url, {
+      const resp = await chrome.runtime.sendMessage({
+        type: 'START_DOWNLOAD_JOB',
+        payload: {
+          selection: currentSelection,
           tabId: activeTabId,
-          onProgress: (p) => setProgress('Processing... (downloading MP4)', 0.05 + p * 0.85)
-        });
+          cachedSource
+        }
+      });
 
-        setProgress('Processing... (saving file)', 0.95);
-        const blob = new Blob([buffer], { type: 'video/mp4' });
-        await Downloader.downloadBlobAndAwait(blob, filename);
-      } else {
-        let videoPct = 0;
-        let audioPct = 0;
-        const updateFetchProgress = () => {
-          setProgress('Processing... (downloading streams)', videoPct * 0.45 + audioPct * 0.15);
-        };
-
-        setProgress('Processing... (downloading streams)', 0.02);
-        const [videoBuffer, audioBuffer] = await Promise.all([
-          Downloader.fetchBufferWithProgress(videoStream.url, {
-            tabId: activeTabId,
-            onProgress: (p) => {
-              videoPct = p;
-              updateFetchProgress();
-            }
-          }),
-          Downloader.fetchBufferWithProgress(audioStream.url, {
-            tabId: activeTabId,
-            onProgress: (p) => {
-              audioPct = p;
-              updateFetchProgress();
-            }
-          })
-        ]);
-
-        const audioExt = audioStream.container === 'webm' ? 'webm' : 'm4a';
-        const mp4Bytes = await Muxer.muxStreams({
-          videoBuffer,
-          audioBuffer,
-          audioExt,
-          needsAudioTranscode,
-          onProgress: ({ progress, stage }) => {
-            setProgress(`Processing... (${stage})`, 0.6 + progress * 0.34);
-          }
-        });
-
-        setProgress('Processing... (saving file)', 0.96);
-        const blob = new Blob([mp4Bytes], { type: 'video/mp4' });
-        await Downloader.downloadBlobAndAwait(blob, filename);
+      if (!resp || !resp.ok) {
+        throw new Error((resp && resp.error) || 'Failed to start background download.');
       }
-
-      setProgress('Saved!', 1);
-      showSuccess(`Saved! ${filename}`);
     } catch (err) {
-      const baseMsg = err && err.message ? err.message : 'Download failed. Please try again.';
-      const diag = ` [src=${cachedSource}, mode=${currentSelection?.mode}, itag=${currentSelection?.videoStream?.itag}]`;
-      console.error('[YTShorts] download error:', baseMsg + diag);
-      showError(baseMsg + diag);
-    } finally {
       isBusy = false;
       resolutionSelect.disabled = false;
       btnDownload.disabled = !currentSelection || !currentSelection.ok;
+      showError(err && err.message ? err.message : 'Download failed. Please try again.');
     }
   }
 
@@ -202,7 +187,21 @@
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const parsed = Extractor.parseShortsUrl(tab && tab.url);
 
+      // Check if a background download is already running or just finished
+      const stateResp = await chrome.runtime.sendMessage({ type: 'GET_JOB_STATE' }).catch(() => null);
+      const existingJob = stateResp && stateResp.job;
+
       if (!parsed.isShort) {
+        if (existingJob && existingJob.status === 'running') {
+          show(viewShort);
+          videoTitleEl.textContent = existingJob.title || 'Downloading Short...';
+          pillQuality.textContent = `${existingJob.qualityLabel || ''} H.264`.trim();
+          show(pillQuality);
+          pillMode.textContent = existingJob.mode === 'direct' ? 'Direct MP4' : 'ffmpeg.wasm mux';
+          show(pillMode);
+          renderJobState(existingJob);
+          return;
+        }
         notShortMessage.textContent = parsed.reason || 'Open a YouTube Short to download';
         show(viewNotShort);
         return;
@@ -218,12 +217,27 @@
       cachedPlayerResponse = extracted.playerResponse;
       cachedSource = extracted.source;
       applySelection();
+
+      if (existingJob) {
+        if (existingJob.status === 'running' || existingJob.videoId === activeVideoId) {
+          renderJobState(existingJob);
+        } else {
+          // Clear stale badge/state from a different completed Short
+          chrome.runtime.sendMessage({ type: 'CLEAR_JOB_STATE' }).catch(() => {});
+        }
+      }
     } catch (err) {
       show(viewShort);
       videoTitleEl.textContent = activeVideoId ? `Short (${activeVideoId})` : 'YouTube Short';
       showError(err && err.message ? err.message : 'Failed to inspect this tab.');
     }
   }
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message && message.type === 'JOB_STATE_UPDATED') {
+      renderJobState(message.job);
+    }
+  });
 
   btnDownload.addEventListener('click', handleDownload);
   btnRetry.addEventListener('click', init);

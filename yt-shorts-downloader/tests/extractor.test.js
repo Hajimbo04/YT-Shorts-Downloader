@@ -356,11 +356,17 @@ test('manifest.json is valid MV3 with required permissions, CSP, and existing re
   assert.ok(manifest.permissions.includes('activeTab'));
   assert.ok(manifest.permissions.includes('scripting'));
   assert.ok(manifest.permissions.includes('downloads'));
+  assert.ok(manifest.permissions.includes('offscreen'));
+  assert.ok(manifest.permissions.includes('storage'));
+  assert.equal(manifest.background.service_worker, 'background.js');
   assert.match(manifest.content_security_policy.extension_pages, /wasm-unsafe-eval/);
 
   const requiredFiles = [
     manifest.action.default_popup,
+    manifest.background.service_worker,
     ...Object.values(manifest.icons),
+    'offscreen.html',
+    'offscreen.js',
     'content.js',
     'extractor.js',
     'player-client.js',

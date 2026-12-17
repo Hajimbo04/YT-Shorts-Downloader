@@ -1,14 +1,19 @@
 {
   "manifest_version": 3,
   "name": "YT Shorts Downloader for Discord",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Download YouTube Shorts as Discord-ready H.264 MP4 files directly in your browser—no Python, no server, no external APIs.",
   "permissions": [
     "activeTab",
     "scripting",
     "downloads",
-    "declarativeNetRequest"
+    "declarativeNetRequest",
+    "offscreen",
+    "storage"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "declarative_net_request": {
     "rule_resources": [
       {
