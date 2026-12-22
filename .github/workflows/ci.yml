@@ -1,0 +1,28 @@
+name: CI Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Syntax check extension scripts
+        run: |
+          for f in yt-shorts-downloader/extension/*.js; do
+            node --check "$f"
+          done
+
+      - name: Run unit & WASM smoke tests
+        run: node --test yt-shorts-downloader/tests/extractor.test.js
